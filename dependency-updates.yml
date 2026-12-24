@@ -1,0 +1,3 @@
+operator: boblangley
+repos:
+  TheLangleys/homelab-ingress-manager: /workspace/homelab/homelab-ingress-manager
