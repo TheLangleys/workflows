@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["status", "reason", "pull_requests"],
+  "properties": {
+    "status": {
+      "type": "string",
+      "enum": ["opened", "unchanged", "failed"],
+      "description": "opened: an open pull request makes the upgrade, whether new or updated. unchanged: homelab already runs this version or a newer one. failed: neither."
+    },
+    "reason": {
+      "type": "string",
+      "description": "One sentence: what the pull request does beyond the version, why nothing was needed, or what failed."
+    },
+    "pull_requests": {
+      "type": "array",
+      "description": "The upgrade's pull request when status is opened, otherwise empty.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["repository", "number"],
+        "properties": {
+          "repository": { "type": "string", "const": "TheLangleys/homelab" },
+          "number": { "type": "integer" }
+        }
+      }
+    }
+  }
+}

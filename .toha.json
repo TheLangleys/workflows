@@ -39,6 +39,28 @@
       "source": "/workflows/main",
       "target": ".",
       "template": "/workflows/main"
+    },
+    {
+      "answers": {},
+      "commit": null,
+      "context": {},
+      "generated": "2026-12-24T22:22:39.652657838-08:00[America/Los_Angeles]",
+      "parts": [],
+      "paths": {
+        "release-watches.yml": {
+          "blob": "257f1807cb5786527e03b872efbc95f284a5fc21",
+          "mode": "100644",
+          "origin": "toha"
+        },
+        "wiki/release-watch.md": {
+          "blob": "08558b5254651b24f70274f5f7e46b969b93fea7",
+          "mode": "100644",
+          "origin": "toha"
+        }
+      },
+      "source": "/workflows/main/skills/release-watch",
+      "target": ".",
+      "template": "/workflows/main/skills/release-watch"
     }
   ]
 }

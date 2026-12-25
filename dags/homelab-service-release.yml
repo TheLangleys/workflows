@@ -1,0 +1,102 @@
+# Has an agent open the pull request that upgrades one of our own services in
+# TheLangleys/homelab. release-watch starts it once for each new release of a watch in
+# /workflows/local/release-watches.yml, which gives the service's name and image.
+#
+# It stops at the pull request: merging one runs homelab's Apply workflow, which deploys
+# to production, so merging stays with a person.
+description: Open the homelab pull request that upgrades a service to its new release
+
+shell: bash
+
+params:
+  - WATCH: ""
+  - REPO: ""
+  - KIND: ""
+  - TAG: ""
+  - VERSION: ""
+  - TITLE: ""
+  - URL: ""
+  - PUBLISHED_AT: ""
+  - PRERELEASE: ""
+  - COMMIT: ""
+  - SOURCE: ""
+  # From the watch
+  - SERVICE: ""
+  - IMAGE: ""
+  # The operator the agent's commits and pushes are made as
+  - COMMIT_AS: boblangley
+
+# Releases that arrive together wait their turn: the default policy would drop them
+overlap_policy: all
+
+# The image wait, the thread wait and room to start
+timeout_sec: 9600
+
+steps:
+  # Gelato's tags carry its package name: gelato@0.3.1
+  - id: release
+    run: printf '%s\n' "${TAG##*@}"
+    output: RELEASE
+
+  # A release is announced before its image is pushed
+  - id: published
+    depends: [release]
+    action: dag.run
+    with:
+      dag: artifact-wait
+      params:
+        ARTIFACT: "oci:${IMAGE}:${RELEASE}"
+
+  - id: thread
+    depends: [published]
+    action: dag.run
+    with:
+      dag: t3-thread-start
+      params:
+        PROJECT: /workspace/homelab/homelab
+        TITLE: "Upgrade ${SERVICE} to ${RELEASE}"
+        PROVIDER: codex
+        MODEL: gpt-6.2-sol
+        OPTIONS: reasoningEffort=high
+        THREAD_OPERATOR: ${COMMIT_AS}
+        OUTPUT_SCHEMA: /workflows/local/dags/homelab-service-release.result.schema.json
+        MESSAGE: |
+          Started by Dagu run ${DAG_NAME}/${DAG_RUN_ID}.
+
+          ${SERVICE} ${RELEASE} is released and its image, ${IMAGE}:${RELEASE}, is published. Open a pull request in TheLangleys/homelab that upgrades the homelab to it, ready for the operator to merge. Follow the `executing` skill. Release notes: ${URL}
+
+          - Merging deploys to production, and the operator does that. Do not merge the pull request, enable auto-merge or apply anything to a host.
+          - Start from the current origin/main. When it already has this version or a newer one, change nothing and report `unchanged`.
+          - When an open pull request already upgrades ${SERVICE}, bring that one to ${RELEASE} instead of opening a second.
+          - Read the notes of every release after the version homelab has now, not only this one. When one needs more than the new version, such as a configuration, schema, secret or ordering change, make that change in the same pull request, or say in its description what the operator must do by hand and when.
+          - Earlier upgrades of ${SERVICE} in the git history show which files change together. Keep the way each value is pinned: where an image has a digest, update it, and where a comment ties two values, check both.
+          - In the description, say what changes for the homelab, what restarts, and what you could not check.
+    output: THREAD
+
+  - id: wait
+    depends: [thread]
+    action: dag.run
+    with:
+      dag: t3-thread-wait
+      params:
+        THREAD_ID: ${THREAD.outputs.THREAD_ID}
+        TIMEOUT_SEC: "7200"
+        READ_RESULT: "true"
+    output: WAIT
+
+  # The wait checked that the pull request exists. This checks that there is one.
+  - id: check
+    depends: [wait]
+    env:
+      - RESULT_FILE: ${WAIT.outputs.RESULT_FILE}
+    run: |
+      jq . "$RESULT_FILE"
+      jq -e '
+        .status == "unchanged"
+        or (.status == "opened" and (.pull_requests | length) > 0
+            and all(.pull_requests[]; .repository == "TheLangleys/homelab"))
+      ' "$RESULT_FILE" >/dev/null
+
+handler_on:
+  failure:
+    run: notify-send --title "homelab upgrade failed for ${SERVICE} ${TAG}" --priority high --message "Dagu run ${DAG_RUN_ID} failed, so there may be no homelab pull request for ${REPO} ${TAG}. See the run's log."
