@@ -23,7 +23,10 @@ params:
   # From the watch
   - SERVICE: ""
   - IMAGE: ""
-  # The operator the agent's commits and pushes are made as
+
+# The operator the agent's commits and pushes are made as. Not a param, so that whoever
+# starts a run cannot choose another.
+env:
   - COMMIT_AS: boblangley
 
 # Releases that arrive together wait their turn: the default policy would drop them
@@ -54,7 +57,9 @@ steps:
       dag: t3-thread-start
       params:
         PROJECT: /workspace/homelab/homelab
-        TITLE: "Upgrade ${SERVICE} to ${RELEASE}"
+        # The run ID keeps a replay from reusing the failed run's thread, which is matched
+        # by title and would get no message
+        TITLE: "Upgrade ${SERVICE} to ${RELEASE} (${DAG_RUN_ID})"
         PROVIDER: codex
         MODEL: gpt-6.2-sol
         OPTIONS: reasoningEffort=high
@@ -70,6 +75,7 @@ steps:
           - When an open pull request already upgrades ${SERVICE}, bring that one to ${RELEASE} instead of opening a second.
           - Read the notes of every release after the version homelab has now, not only this one. When one needs more than the new version, such as a configuration, schema, secret or ordering change, make that change in the same pull request, or say in its description what the operator must do by hand and when.
           - Earlier upgrades of ${SERVICE} in the git history show which files change together. Keep the way each value is pinned: where an image has a digest, update it, and where a comment ties two values, check both.
+          - Where the homelab also installs ${SERVICE} from another source, such as apt or the AUR, that package can come later than the image. Wait up to 30 minutes for it, and report `failed` if it is still missing.
           - In the description, say what changes for the homelab, what restarts, and what you could not check.
           - The workflow reads only your latest reply. End every reply with the `RESULT:` line, including one after a reviewer or other delegate wakes you.
     output: THREAD
