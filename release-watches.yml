@@ -1,0 +1,101 @@
+# GitHub releases and tags this workspace reacts to. The standard-release-watch
+# workflow reads this list every 15 minutes. See
+# /workflows/main/skills/release-watch/SKILL.md for every field.
+# Run release-watch check to validate the list.
+#
+# The services the homelab repository deploys from our own releases. Each new release
+# starts homelab-service-release, which has an agent open the upgrade pull request in
+# TheLangleys/homelab. SERVICE names it in the thread's title; IMAGE is what must be
+# published before the agent starts. These repositories also release docs and packages
+# under their own tags, which the anchored patterns leave out.
+watches:
+  - name: deck
+    repo: wyrd-company/deck
+    match:
+      tag: '^\d+\.\d+\.\d+$'
+    coalesce: newest
+    run: homelab-service-release
+    params:
+      SERVICE: Deck
+      IMAGE: ghcr.io/wyrd-company/deck
+  - name: gelato
+    repo: wyrd-company/gelato
+    match:
+      tag: '^gelato@\d+\.\d+\.\d+$'
+    coalesce: newest
+    run: homelab-service-release
+    params:
+      SERVICE: Gelato
+      IMAGE: ghcr.io/wyrd-company/gelato
+  - name: homelab-ingress-manager
+    repo: TheLangleys/homelab-ingress-manager
+    match:
+      tag: '^\d+\.\d+\.\d+$'
+    coalesce: newest
+    run: homelab-service-release
+    params:
+      SERVICE: Homelab Ingress Manager
+      IMAGE: ghcr.io/thelangleys/homelab-ingress-manager
+  - name: kiroshi
+    repo: wyrd-company/kiroshi
+    match:
+      tag: '^\d+\.\d+\.\d+$'
+    coalesce: newest
+    run: homelab-service-release
+    params:
+      SERVICE: Kiroshi
+      IMAGE: ghcr.io/wyrd-company/kiroshi
+  - name: kynes
+    repo: wyrd-company/kynes
+    match:
+      tag: '^\d+\.\d+\.\d+$'
+    coalesce: newest
+    run: homelab-service-release
+    params:
+      SERVICE: Kynes
+      IMAGE: ghcr.io/wyrd-company/kynes
+  - name: menagerie
+    repo: wyrd-company/menagerie
+    match:
+      tag: '^\d+\.\d+\.\d+$'
+    coalesce: newest
+    run: homelab-service-release
+    params:
+      SERVICE: Menagerie
+      IMAGE: ghcr.io/wyrd-company/menagerie
+  - name: seek
+    repo: wyrd-company/seek-cli
+    match:
+      tag: '^\d+\.\d+\.\d+$'
+    coalesce: newest
+    run: homelab-service-release
+    params:
+      SERVICE: Seek
+      IMAGE: ghcr.io/wyrd-company/seek-server
+  - name: trowel
+    repo: wyrd-company/trowel
+    match:
+      tag: '^\d+\.\d+\.\d+$'
+    coalesce: newest
+    run: homelab-service-release
+    params:
+      SERVICE: Trowel
+      IMAGE: ghcr.io/wyrd-company/trowel
+  - name: wyrwood
+    repo: wyrd-company/wyrwood
+    match:
+      tag: '^\d+\.\d+\.\d+$'
+    coalesce: newest
+    run: homelab-service-release
+    params:
+      SERVICE: Wyrwood
+      IMAGE: ghcr.io/wyrd-company/wyrwood
+  - name: xolotl
+    repo: wyrd-company/xolotl
+    match:
+      tag: '^\d+\.\d+\.\d+$'
+    coalesce: newest
+    run: homelab-service-release
+    params:
+      SERVICE: Xolotl
+      IMAGE: ghcr.io/wyrd-company/xolotl
