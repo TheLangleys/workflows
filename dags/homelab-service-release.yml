@@ -71,6 +71,7 @@ steps:
           - Read the notes of every release after the version homelab has now, not only this one. When one needs more than the new version, such as a configuration, schema, secret or ordering change, make that change in the same pull request, or say in its description what the operator must do by hand and when.
           - Earlier upgrades of ${SERVICE} in the git history show which files change together. Keep the way each value is pinned: where an image has a digest, update it, and where a comment ties two values, check both.
           - In the description, say what changes for the homelab, what restarts, and what you could not check.
+          - The workflow reads only your latest reply. End every reply with the `RESULT:` line, including one after a reviewer or other delegate wakes you.
     output: THREAD
 
   - id: wait
