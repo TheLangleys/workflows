@@ -78,9 +78,9 @@ steps:
           - Earlier upgrades of ${SERVICE} in the git history show which files change together. Keep the way each value is pinned: where an image has a digest, update it, and where a comment ties two values, check both.
           - Where the homelab also installs ${SERVICE} from another source, such as apt or the AUR, that package can come later than the image. Wait up to 30 minutes for it, and report `failed` if it is still missing.
           - In the description, say what changes for the homelab, what restarts, and what you could not check.
-          - Once the pull request is ready, watch it with T3's `watch_pull_request`, and tell the operator in the thread that you check the service after the merge. Then end your turn: the workflow does not wait for the merge.
+          - Once the pull request is ready, watch it with T3's `watch_pull_request` and `until` set to `checks`, never `merged`: it still wakes you on the merge, and `merged` would hold the workflow until then. Tell the operator in the thread that you check the service after the merge, and end your turn.
           - When it is merged, wait for homelab's Apply run of the merge commit to finish, then check, without changing anything on a host, that every install of ${SERVICE} the homelab manages runs the merged version and is healthy. Report what you checked and what you could not. When the Apply run failed or an install is unhealthy or on another version, also send the operator a high-priority notification that says what is wrong, with `/workflows/main/bin/notify-send` (`--title`, `--priority high`, `--message`), and leave the fix or rollback to the operator. When the pull request is closed without a merge, there is nothing to check.
-          - The workflow reads only your latest reply. End every reply with the `RESULT:` line, including one after a reviewer or other delegate wakes you.
+          - The workflow reads only your latest reply. End every reply with the `RESULT:` line, including one after a reviewer, other delegate or the watch wakes you. It is about the pull request only: after a merge or close, repeat the `opened` result, even when the deployment or the health check failed.
     output: THREAD
 
   - id: wait
