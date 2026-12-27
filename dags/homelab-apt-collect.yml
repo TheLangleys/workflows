@@ -1,0 +1,21 @@
+# Records the APT updates available on the homelab's Ubuntu and Debian hosts, for triage.
+# It refreshes each host's package index and installs nothing.
+description: Collect the APT updates available on the homelab hosts
+
+params:
+  # An Ansible host pattern in the homelab inventory
+  - HOSTS: managed
+
+# Dagu does not pass its own SSH agent on to steps
+env:
+  - SSH_AUTH_SOCK: /run/wyrwood/ssh-agent.sock
+
+timeout_sec: 300
+
+steps:
+  - id: collect
+    run: homelab-apt-collect "${HOSTS}"
+
+handler_on:
+  failure:
+    run: notify-send --title "homelab APT check failed" --message "Dagu run ${DAG_RUN_ID} has no new snapshot for at least one host. See the run's log."

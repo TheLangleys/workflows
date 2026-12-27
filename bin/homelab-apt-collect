@@ -1,0 +1,152 @@
+#!/usr/bin/env -S python3 -I
+"""Records the APT updates available on each managed homelab host.
+
+Usage: homelab-apt-collect [PATTERN]    an Ansible host pattern [managed]
+
+For each host it refreshes the APT index over SSH, reads the available updates and saves
+them as <state>/<host>/<UTC time>.json, with what changed since the host's previous
+snapshot. It installs nothing. A host that fails does not stop the others: they are saved,
+and the run exits 1 and names the hosts that failed.
+
+Environment (defaults in brackets; the tests point them at fixtures):
+  HOMELAB_APT_REPO     homelab checkout with the inventory and known_hosts
+                       [/workspace/homelab/homelab/main]
+  HOMELAB_APT_STATE    state directory [~/.local/state/homelab-apt-collect]
+"""
+
+import concurrent.futures
+import datetime
+import json
+import os
+import subprocess
+import sys
+
+REPO = os.environ.get("HOMELAB_APT_REPO", "/workspace/homelab/homelab/main")
+STATE = os.environ.get("HOMELAB_APT_STATE", os.path.expanduser("~/.local/state/homelab-apt-collect"))
+
+# Runs on the host. Any index that cannot be refreshed fails the host, because a stale index
+# would read as "no updates".
+REMOTE = r"""
+set -e
+sudo -n apt-get -qq -o APT::Update::Error-Mode=any update >&2
+exec /usr/bin/python3 -I - <<'PY'
+import json, os, platform
+import apt
+
+release = platform.freedesktop_os_release()
+updates = []
+for package in apt.Cache():
+    if not package.is_upgradable:
+        continue
+    candidate = package.candidate
+    updates.append({
+        "package": package.shortname,
+        "architecture": candidate.architecture,
+        "installed_version": package.installed.version,
+        "candidate_version": candidate.version,
+        "source_package": candidate.source_name,
+        "download_bytes": candidate.size,
+        "origins": [{"origin": o, "archive": a}
+                    for o, a in sorted({(o.origin, o.archive) for o in candidate.origins if o.archive != "now"})],
+    })
+print(json.dumps({
+    "os": {"id": release["ID"], "version": release["VERSION_ID"], "codename": release.get("VERSION_CODENAME")},
+    "reboot_required": os.path.exists("/run/reboot-required"),
+    "updates": sorted(updates, key=lambda u: (u["package"], u["architecture"])),
+}))
+PY
+"""
+
+
+def run(command, **kwargs):
+    result = subprocess.run(command, capture_output=True, text=True, **kwargs)
+    if result.returncode:
+        raise RuntimeError(result.stderr.strip() or f"{command[0]} exited {result.returncode}")
+    return result.stdout
+
+
+def hosts(pattern):
+    """{host: SSH user} for the pattern, from the homelab's inventory."""
+    listed = run(["ansible", pattern, "--list-hosts"], cwd=REPO).splitlines()[1:]
+    hostvars = json.loads(run(["ansible-inventory", "--list"], cwd=REPO))["_meta"]["hostvars"]
+    return {name.strip(): hostvars[name.strip()]["ansible_user"] for name in listed if name.strip()}
+
+
+def by_package(snapshot):
+    return {(u["package"], u["architecture"]): u for u in snapshot["updates"]}
+
+
+def previous(directory):
+    for name in sorted(os.listdir(directory), reverse=True):
+        if not name.endswith(".json"):
+            continue
+        try:
+            with open(os.path.join(directory, name), encoding="utf-8") as f:
+                return name, by_package(json.load(f))
+        except (ValueError, KeyError, TypeError) as error:
+            print(f"Skipping unreadable snapshot {name}: {error}", file=sys.stderr)
+    return None, {}
+
+
+def collect(host, user):
+    snapshot = json.loads(run(
+        ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "-o", "ServerAliveInterval=15",
+         "-o", f"UserKnownHostsFile={REPO}/known_hosts", "-o", "StrictHostKeyChecking=yes",
+         f"{user}@{host}", "bash -s"],
+        input=REMOTE, timeout=240))
+    directory = os.path.join(STATE, host)
+    os.makedirs(directory, mode=0o700, exist_ok=True)
+    before_name, before = previous(directory)
+    now = by_package(snapshot)
+    collected_at = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    snapshot = {
+        "host": host,
+        "collected_at": collected_at,
+        **snapshot,
+        "previous_snapshot": before_name,
+        "changes": {
+            "new": [now[k] for k in sorted(now.keys() - before.keys())],
+            "changed": [{"previous": before[k], "current": now[k]}
+                        for k in sorted(now.keys() & before.keys())
+                        if now[k]["candidate_version"] != before[k]["candidate_version"]],
+            "no_longer_listed": [before[k] for k in sorted(before.keys() - now.keys())],
+        },
+    }
+    path = os.path.join(directory, f"{collected_at}.json")
+    with open(path + ".tmp", "w", encoding="utf-8") as f:
+        json.dump(snapshot, f, indent=2)
+        f.write("\n")
+    os.replace(path + ".tmp", path)
+    return snapshot
+
+
+def is_security(update):
+    return any("security" in f"{o['origin']} {o['archive']}".lower() for o in update["origins"])
+
+
+def main():
+    if len(sys.argv) > 2 or (len(sys.argv) == 2 and sys.argv[1].startswith("-")):
+        sys.exit(__doc__)
+    targets = hosts(sys.argv[1] if len(sys.argv) == 2 else "managed")
+    if not targets:
+        sys.exit("The pattern matches no inventory hosts.")
+    os.makedirs(STATE, mode=0o700, exist_ok=True)
+    failed = []
+    with concurrent.futures.ThreadPoolExecutor(max_workers=len(targets)) as pool:
+        jobs = {host: pool.submit(collect, host, user) for host, user in targets.items()}
+        for host, job in jobs.items():
+            try:
+                s = job.result()
+            except Exception as error:  # one host's failure must not hide the others' results
+                failed.append(host)
+                print(f"{host}: FAILED: {error}", file=sys.stderr)
+                continue
+            security = sum(map(is_security, s["updates"]))
+            print(f"{host}: {len(s['updates'])} updates ({security} security), "
+                  f"{len(s['changes']['new'])} new, {len(s['changes']['changed'])} changed"
+                  + (", reboot required" if s["reboot_required"] else ""))
+    if failed:
+        sys.exit(f"No snapshot for: {', '.join(failed)}")
+
+
+main()
