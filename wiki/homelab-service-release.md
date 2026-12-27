@@ -6,8 +6,11 @@ When one of our own services that the homelab runs has a new release, an agent o
 2. The workflow waits up to 30 minutes for the release's container image to be published.
 3. It starts a thread in the homelab project, titled `Upgrade <service> to <version> (<run ID>)`. The agent reads the release notes since the version homelab has, makes the change, and opens the pull request, or updates the one already open for that service. Its commits are made as the operator in the workflow's `COMMIT_AS`.
 4. The run succeeds when the pull request exists, or when homelab already has the version. Anything else, including a thread still going after two hours, fails the run and sends a notification.
+5. After the merge, the same thread wakes, waits for homelab's Apply run, and checks that the service runs the new version and is healthy. It reports in the thread, and sends a notification when something is wrong. It does not fix or roll back anything. This happens after the run has ended, so Dagu does not show it.
 
 Runs go one at a time.
+
+A project does not need to ask homelab for an upgrade after a release. What an upgrade must check or change first belongs in the release notes, which the agent reads.
 
 ## Add a service
 
