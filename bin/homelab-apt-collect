@@ -83,7 +83,7 @@ def previous(directory):
         try:
             with open(os.path.join(directory, name), encoding="utf-8") as f:
                 return name, by_package(json.load(f))
-        except (ValueError, KeyError, TypeError) as error:
+        except (OSError, ValueError, KeyError, TypeError) as error:
             print(f"Skipping unreadable snapshot {name}: {error}", file=sys.stderr)
     return None, {}
 
@@ -98,7 +98,7 @@ def collect(host, user):
     os.makedirs(directory, mode=0o700, exist_ok=True)
     before_name, before = previous(directory)
     now = by_package(snapshot)
-    collected_at = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    collected_at = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
     snapshot = {
         "host": host,
         "collected_at": collected_at,
@@ -108,7 +108,7 @@ def collect(host, user):
             "new": [now[k] for k in sorted(now.keys() - before.keys())],
             "changed": [{"previous": before[k], "current": now[k]}
                         for k in sorted(now.keys() & before.keys())
-                        if now[k]["candidate_version"] != before[k]["candidate_version"]],
+                        if now[k] != before[k]],
             "no_longer_listed": [before[k] for k in sorted(before.keys() - now.keys())],
         },
     }
