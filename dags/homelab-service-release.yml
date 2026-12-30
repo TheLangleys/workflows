@@ -25,11 +25,6 @@ params:
   - SERVICE: ""
   - IMAGE: ""
 
-# The operator the agent's commits and pushes are made as. Not a param, so that whoever
-# starts a run cannot choose another.
-env:
-  - COMMIT_AS: boblangley
-
 # Releases that arrive together wait their turn: the default policy would drop them
 overlap_policy: all
 
@@ -42,9 +37,16 @@ steps:
     run: printf '%s\n' "${TAG##*@}"
     output: RELEASE
 
+  - id: bot_check
+    depends: [release]
+    output: SIGNED_BY
+    run: |
+      set -o pipefail
+      t3-thread-bot check TheLangleys | sed -n 's/^SIGNED_BY=//p'
+
   # A release is announced before its image is pushed
   - id: published
-    depends: [release]
+    depends: [bot_check]
     action: dag.run
     with:
       dag: artifact-wait
@@ -64,7 +66,6 @@ steps:
         PROVIDER: codex
         MODEL: gpt-6.2-sol
         OPTIONS: reasoningEffort=high
-        THREAD_OPERATOR: ${COMMIT_AS}
         OUTPUT_SCHEMA: /workflows/local/dags/homelab-service-release.result.schema.json
         MESSAGE: |
           Started by Dagu run ${DAG_NAME}/${DAG_RUN_ID}.
@@ -77,14 +78,21 @@ steps:
           - Read the notes of every release after the version homelab has now, not only this one. When one needs more than the new version, such as a configuration, schema, secret or ordering change, make that change in the same pull request, or say in its description what the operator must do by hand and when.
           - Earlier upgrades of ${SERVICE} in the git history show which files change together. Keep the way each value is pinned: where an image has a digest, update it, and where a comment ties two values, check both.
           - Where the homelab also installs ${SERVICE} from another source, such as apt or the AUR, that package can come later than the image. Wait up to 30 minutes for it, and report `failed` if it is still missing.
-          - In the description, say what changes for the homelab, what restarts, and what you could not check.
+          - The workflow registers your agent's bot for this thread with `t3-thread-bot` just after launch. Before your first commit or push, run `git operator bot` up to 12 times, waiting 10 seconds between attempts. If it never succeeds, report `failed` without committing or pushing. Never register an operator manually. Once it succeeds, commit and push with plain `git` as your agent's bot.
+          - In the description, say what changes for the homelab, what restarts, and what you could not check. Name ${SIGNED_BY} as the operator who signed the workflow's Kynes token and contact that operator if you need help.
           - Once the pull request is ready, watch it with T3's `watch_pull_request` and `until` set to `checks`, never `merged`: it still wakes you on the merge, and `merged` would hold the workflow until then. Tell the operator in the thread that you check the service after the merge, and end your turn.
           - When it is merged, wait for homelab's Apply run of the merge commit to finish, then check, without changing anything on a host, that every install of ${SERVICE} the homelab manages runs the merged version and is healthy. Report what you checked and what you could not. When the Apply run failed or an install is unhealthy or on another version, also send the operator a high-priority notification that says what is wrong, with `/workflows/main/bin/notify-send` (`--title`, `--priority high`, `--message`), and leave the fix or rollback to the operator. When the pull request is closed without a merge, there is nothing to check.
           - The workflow reads only your latest reply. End every reply with the `RESULT:` line, including one after a reviewer, other delegate or the watch wakes you. It is about the pull request only: after a merge or close, repeat the `opened` result, even when the deployment or the health check failed.
     output: THREAD
 
-  - id: wait
+  - id: bot_register
     depends: [thread]
+    env:
+      - BOT_THREAD_ID: ${THREAD.outputs.THREAD_ID}
+    run: t3-thread-bot "$BOT_THREAD_ID" codex
+
+  - id: wait
+    depends: [bot_register]
     action: dag.run
     with:
       dag: t3-thread-wait
