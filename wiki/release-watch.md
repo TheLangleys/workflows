@@ -12,6 +12,7 @@
 
 | Watch | Repository | Handler | Why |
 | --- | --- | --- | --- |
+| `broam` | wyrd-company/broam | [homelab-service-release](homelab-service-release.md) | homelab deploys it |
 | `deck` | wyrd-company/deck | [homelab-service-release](homelab-service-release.md) | homelab deploys it |
 | `gelato` | wyrd-company/gelato | [homelab-service-release](homelab-service-release.md) | homelab deploys it |
 | `homelab-ingress-manager` | TheLangleys/homelab-ingress-manager | [homelab-service-release](homelab-service-release.md) | homelab deploys it |
