@@ -9,6 +9,15 @@
 # published before the agent starts. These repositories also release docs and packages
 # under their own tags, which the anchored patterns leave out.
 watches:
+  - name: broam
+    repo: wyrd-company/broam
+    match:
+      tag: '^\d+\.\d+\.\d+$'
+    coalesce: newest
+    run: homelab-service-release
+    params:
+      SERVICE: Broam
+      IMAGE: ghcr.io/wyrd-company/broam
   - name: deck
     repo: wyrd-company/deck
     match:
