@@ -1,0 +1,3 @@
+# Registered Git checkouts kept current on pushes to their tracked branch by workspace-update-checkouts (workflows main). /workflows/main and /workflows/local are always included.
+checkouts:
+  - /workspace/*/*/main
